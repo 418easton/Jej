@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RIFTFALL - Open World</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:white;font-family:Arial;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#hud{position:fixed;top:10px;left:10px;background:#101827dd;padding:12px;border:1px solid #52647c;border-radius:12px;max-width:260px;font-size:13px}
+#message{position:fixed;top:15px;left:50%;transform:translateX(-50%);background:#17243b;padding:12px 18px;border-radius:12px;text-align:center;max-width:85%;font-size:14px}
+#controls{position:fixed;bottom:15px;left:15px;right:15px;display:flex;justify-content:space-between;pointer-events:none}
+.pad,.actions{display:grid;gap:6px;pointer-events:auto}
+.pad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px)}
+.actions{grid-template-columns:repeat(2,75px)}
+button{background:#243957;color:white;border:1px solid #7892b4;border-radius:12px;font-weight:bold;font-size:13px;padding:10px;touch-action:none}
+button:active{background:#4677ad}
+#start{position:fixed;inset:0;background:#080d18;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px}
+.panel{max-width:480px;background:#142039;border:1px solid #536c92;border-radius:20px;padding:25px}
+h1{font-size:42px;letter-spacing:5px;margin:5px;color:#8ed5ff}
+small{color:#b9c9df}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">RIFTFALL<br>Character: Spider-Hero<br>Universe: Earth-616<br>Allies: 0</div>
+<div id="message">Explore the city. Find heroes and enemies.</div>
+<div id="controls">
+ <div class="pad">
+  <span></span><button data-key="up">▲</button><span></span>
+  <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+ </div>
+ <div class="actions">
+  <button id="talk">TALK</button>
+  <button id="power">POWER</button>
+  <button id="switch">SWITCH</button>
+  <button id="vehicle">VEHICLE</button>
+  <button id="travel">SPIDER MACHINE</button>
+  <button id="attack">ATTACK</button>
+ </div>
+</div>
+<div id="start">
+ <div class="panel">
+  <h1>RIFTFALL</h1>
+  <h2>THE MULTIVERSE IS YOURS</h2>
+  <p>Explore a huge city, discover heroes, encounter enemies, build alliances and travel between universes.</p>
+  <p><small>Move with WASD or arrow keys. On phones, use the buttons.</small></p>
+  <button id="begin">ENTER THE WORLD</button>
+ </div>
+</div>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+resize();addEventListener("resize",resize);
+const world={w:2600,h:2000};
+const player={x:450,y:450,speed:3.2,r:17};
+let keys={};
+let universe=0,active=0,inCar=false,car=null;
+let allies=[],defeated=[],cooldown=0,effects=[];
+const characters=[
+ {name:"Spider-Hero",color:"#e83e42",type:"hero",power:"WEB BLAST",x:450,y:450,recruited:true},
+ {name:"Thor",color:"#55aaff",type:"hero",power:"THUNDER STRIKE",x:850,y:420},
+ {name:"Iron Hero",color:"#e8a23a",type:"hero",power:"ENERGY BLAST",x:1150,y:650},
+ {name:"Hulk",color:"#58bd50",type:"hero",power:"GROUND SMASH",x:700,y:1000},
+ {name:"Loki",color:"#b17bdf",type:"enemy",power:"MAGIC BLAST",x:1500,y:500},
+ {name:"Titan",color:"#aa83e8",type:"enemy",power:"COSMIC BLAST",x:1900,y:1200}
+];
+const cars=[
+ {x:600,y:300,color:"#e5c64b"},{x:1000,y:850,color:"#e85b5b"},
+ {x:1500,y:900,color:"#5bc5d6"},{x:400,y:1300,color:"#aaaaaa"}
+];
+let buildings=[];
+for(let x=100;x<world.w;x+=230)for(let y=100;y<world.h;y+=220)
+ buildings.push({x:x+Math.random()*50,y:y+Math.random()*45,w:100+Math.random()*55,h:85+Math.random()*55});
+function say(t){document.getElementById("message").textContent=t}
+function current(){return allies[active]||characters[0]}
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function nearest(list){let found=null,best=Infinity;for(const item of list){if(item.gone)continue;let d=distance(player,item);if(d<best){best=d;found=item}}return best<95?found:null}
+function recruit(){
+ let c=nearest(characters.slice(1));
+ if(!c){say("No one nearby. Explore to find someone.");return}
+ if(c.type==="hero"){
+  if(!c.recruited){c.recruited=true;allies.push(c);say(c.name+" has joined your alliance! You can now switch to them.")}
+  else say(c.name+" is already on your team.");
+ }else if(c.hostile)say(c.name+" is already hostile! Use ATTACK to fight.");
+ else{c.talks=(c.talks||0)+1;if(c.talks>=2){c.hostile=true;say(c.name+" got aggravated and started a fight!")}else say(c.name+": 'You don't belong here. What do you want?'")}
+}
+function switchHero(){if(!allies.length){say("Find and recruit heroes before switching.");return}active=(active+1)%allies.length;say("Now playing as "+current().name)}
+function power(){
+ if(cooldown>0){say("Power is recharging.");return}
+ const c=current();cooldown=100;
+ effects.push({x:player.x,y:player.y,life:35,color:c.color,r:15});
+ const names={"Spider-Hero":"WEB BLAST!","Thor":"THUNDER STRIKE!","Iron Hero":"ENERGY BLAST!","Hulk":"GROUND SMASH!"};
+ say(names[c.name]||"POWER!");
+ for(const enemy of characters.filter(x=>x.type==="enemy"&&x.hostile&&!x.gone)){
+  if(distance(player,enemy)<150){enemy.health=(enemy.health||3)-1;if(enemy.health<=0){enemy.gone=true;defeated.push(enemy.name);say(enemy.name+" has been defeated!")}}
+ }
+}
+function attack(){
+ const e=nearest(characters.filter(c=>c.type==="enemy"&&c.hostile&&!c.gone));
+ if(!e){say("No hostile enemy close enough. Talk to an enemy first.");return}
+ e.health=(e.health||3)-1;effects.push({x:e.x,y:e.y,life:20,color:"#ffd166",r:40});
+ if(e.health<=0){e.gone=true;defeated.push(e.name);say(e.name+" has been defeated!")}
+ else say("You landed a hit! "+e.health+" strength remaining.");
+}
+function vehicle(){if(inCar){inCar=false;car=null;say("You exited the vehicle.");return}car=nearest(cars);if(car){inCar=true;say("You entered a vehicle! Use movement controls to drive.")}else say("Move closer to a parked vehicle.")}
+function travel(){if(distance(player,{x:2100,y:400})>160){say("Find the glowing Spider Machine in the eastern city.");return}universe=(universe+1)%3;say(["Welcome to Earth-616!","Welcome to the Spider-Verse!","Welcome to the Cosmic Realm!"][universe])}
+function move(dx,dy){const speed=inCar?6:player.speed;player.x=Math.max(20,Math.min(world.w-20,player.x+dx*speed));player.y=Math.max(20,Math.min(world.h-20,player.y+dy*speed));if(inCar&&car){car.x=player.x;car.y=player.y}}
+function drawPerson(c){if(c.gone)return;ctx.fillStyle=c.color;ctx.beginPath();ctx.arc(c.x,c.y,17,0,Math.PI*2);ctx.fill();ctx.fillStyle="white";ctx.font="12px Arial";ctx.textAlign="center";ctx.fillText(c.name,c.x,c.y-25);if(c.recruited){ctx.fillStyle="#77ff99";ctx.fillText("ALLY",c.x,c.y+33)}if(c.hostile){ctx.fillStyle="#ff6969";ctx.fillText("HOSTILE",c.x,c.y+33)}}
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ const camX=player.x-canvas.width/2,camY=player.y-canvas.height/2;ctx.save();ctx.translate(-camX,-camY);
+ ctx.fillStyle=universe===1?"#182b42":universe===2?"#251a3c":"#202d32";ctx.fillRect(0,0,world.w,world.h);
+ ctx.fillStyle="#424b57";for(let x=0;x<world.w;x+=460)ctx.fillRect(x,0,85,world.h);for(let y=0;y<world.h;y+=440)ctx.fillRect(0,y,world.w,85);
+ for(const b of buildings){ctx.fillStyle=universe===1?"#344d70":"#53616e";ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle="#91b9dc";for(let x=b.x+12;x<b.x+b.w-8;x+=25)for(let y=b.y+12;y<b.y+b.h-8;y+=25)ctx.fillRect(x,y,8,8)}
+ for(const c of cars){ctx.fillStyle=c.color;ctx.fillRect(c.x-20,c.y-11,40,22);ctx.fillStyle="#111";ctx.fillRect(c.x-12,c.y-8,9,16);ctx.fillRect(c.x+5,c.y-8,9,16)}
+ ctx.fillStyle="#65dfff";ctx.beginPath();ctx.arc(2100,400,55,0,Math.PI*2);ctx.fill();ctx.fillStyle="#09243a";ctx.beginPath();ctx.arc(2100,400,32,0,Math.PI*2);ctx.fill();ctx.fillStyle="white";ctx.textAlign="center";ctx.fillText("SPIDER MACHINE",2100,475);
+ characters.forEach(drawPerson);
+ ctx.fillStyle=current().color;ctx.beginPath();ctx.arc(player.x,player.y,19,0,Math.PI*2);ctx.fill();ctx.strokeStyle="white";ctx.lineWidth=2;ctx.stroke();ctx.fillStyle="white";ctx.textAlign="center";ctx.fillText(current().name,player.x,player.y-29);
+ for(const e of effects){ctx.globalAlpha=Math.max(0,e.life/35);ctx.strokeStyle=e.color;ctx.lineWidth=5;ctx.beginPath();ctx.arc(e.x,e.y,e.r*(1+(35-e.life)/25),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+ ctx.restore();if(cooldown>0)cooldown--;effects=effects.filter(e=>--e.life>0);
+ document.getElementById("hud").innerHTML="RIFTFALL<br>Character: "+current().name+"<br>Universe: "+["Earth-616","Spider-Verse","Cosmic Realm"][universe]+"<br>Allies: "+allies.length+"<br>Defeated: "+defeated.length+(inCar?"<br>Driving":"");
+}
+function loop(){let dx=0,dy=0;if(keys.up||keys.w)dy--;if(keys.down||keys.s)dy++;if(keys.left||keys.a)dx--;if(keys.right||keys.d)dx++;if(dx||dy){const n=Math.hypot(dx,dy);move(dx/n,dy/n)}draw();requestAnimationFrame(loop)}
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=true;if(k==="e")recruit();if(k==="q")switchHero();if(k==="f")power();if(k===" ")attack();if(k==="v")vehicle()});
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll("[data-key]").forEach(b=>{const k=b.dataset.key;b.addEventListener("pointerdown",e=>{e.preventDefault();keys[k]=true});["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.getElementById("talk").onclick=recruit;document.getElementById("power").onclick=power;document.getElementById("switch").onclick=switchHero;document.getElementById("vehicle").onclick=vehicle;document.getElementById("travel").onclick=travel;document.getElementById("attack").onclick=attack;document.getElementById("begin").onclick=()=>document.getElementById("start").style.display="none";
+loop();
+</script>
+</body>
+</html>
